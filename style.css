@@ -1,0 +1,11 @@
+@font-face { font-family: Doto; src: url(font/doto.woff2) format('woff2'); font-weight: 900; font-display: block; }
+html { height: 100%; background: #0b0a09; --ink: #ff6b24; }
+body { margin: 0; height: 100%; overflow: hidden; background: url(img/still.jpg) 50% 50% / cover no-repeat; }
+.on body { background: none; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.4s; }
+.on canvas { opacity: 1; }
+.shot canvas, .shot h1 { transition: none; }
+h1 { position: fixed; left: 0; bottom: 0; margin: 0; pointer-events: none; text-transform: lowercase; color: var(--ink); transition: color .35s;
+  padding: 0 max(clamp(20px, 3.2vw, 52px), env(safe-area-inset-right)) max(clamp(18px, 3vw, 44px), env(safe-area-inset-bottom)) max(clamp(20px, 3.2vw, 52px), env(safe-area-inset-left));
+  font: 900 21.84px/1.35 Doto, ui-monospace, monospace; letter-spacing: -.01em; }
+@media (max-width: 600px) { h1 { font-size: 18.8px; } }

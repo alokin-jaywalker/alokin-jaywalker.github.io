@@ -1,0 +1,74 @@
+import { connect } from './gpu.js';
+import { bakeRoad } from './road.js';
+import { lampGLSL, loadLamp } from './lamp.js';
+import { programme, sag, GROUNDS, SPREAD, BACK } from './programme.js';
+
+const canvas = document.querySelector('canvas'), nameTag = document.querySelector('h1'), root = document.documentElement;
+const query = new URLSearchParams(location.search), shot = query.has('shot');                 // ?shot: stands still, for taking pictures. ?seed=7: always the same order
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const E_RED = 0.72, E_ORANGE = 2.3, TAU = 2 * Math.PI, wave = (t, s) => 0.5 - 0.5 * Math.cos((t / s) * TAU);
+
+// the camera the lamp was traced with
+const A = (-22 * Math.PI) / 180, E = (-11 * Math.PI) / 180, away = 0.21 / Math.tan(Math.PI / 18);
+const uZ = [Math.sin(A) * Math.cos(E), Math.sin(E), Math.cos(A) * Math.cos(E)], flat = Math.hypot(uZ[0], uZ[2]), uX = [uZ[2] / flat, 0, -uZ[0] / flat];
+const uY = [uZ[1] * uX[2] - uZ[2] * uX[1], uZ[2] * uX[0] - uZ[0] * uX[2], uZ[0] * uX[1] - uZ[1] * uX[0]], uEye = [uZ[0] * away, uZ[1] * away, uZ[2] * away + 0.035];
+
+const at = programme(+(query.get('seed') ?? Math.floor(Math.random() * 1e6)));
+let gpu, picture, still = {}, sharpness = 1, jump = 0, clock = () => 0, ink;
+
+const ratio = () => (parseFloat(query.get('dpr')) || Math.min(devicePixelRatio, innerWidth < 600 ? 2 : 1.5)) * sharpness;
+function resize() { canvas.width = Math.round(innerWidth * ratio()); canvas.height = Math.round(innerHeight * ratio()); }
+
+function view(near) {                                                                       // near: 0 far, 1 close by
+  const wide = innerWidth / innerHeight, tall = wide < 0.8, far = tall ? 0.78 : 0.62, k = far * (0.96 / far) ** near;      // on a phone the camera stands closer: the dots must stay visible
+  const side = Math.min(innerHeight * 0.98, innerWidth * 1.1) * k * (tall ? 0.94 : 1);
+  return { side, off: [tall ? -0.02 / k : Math.min(0.1 * (wide - 1), 0.09) / k, (tall ? 0.07 : 0.012) / k] };
+}
+const words = document.createRange(); words.selectNodeContents(nameTag);
+function reached(mix, { side, off }) {                                                       // has the next ground arrived under the name? The same sum as in the shader
+  const b = words.getBoundingClientRect(), edge = 0.1 + 0.35 * mix;
+  const p = 0.42 * Math.hypot((b.left + b.width / 2 - innerWidth / 2) / side - off[0], (innerHeight / 2 - b.top - b.height / 2) / side - off[1]) - 0.05;
+  return mix * (0.3 * Math.hypot(innerWidth, innerHeight) / side + edge) - Math.max(p, 0) > -edge / 2;
+}
+
+function frame(t) {
+  const quiet = calm.matches, k = quiet ? 1 : wave(t, 16), { now, before, mix, look, near } = at(quiet ? 0 : t + jump), eye = view(near), a = quiet ? 0 : t % 7200;
+  const road = now.ground === 'road' ? now : before ?? now, strong = quiet ? 0 : look.strong;
+  const nextInk = (before && !reached(mix, eye) ? before : now).ink; if (nextInk !== ink) root.style.setProperty('--ink', (ink = nextInk));
+  gpu.show(picture, {
+    ...still, uRes: [canvas.width, canvas.height], uSide: eye.side * (canvas.width / innerWidth), uOff: eye.off, uTime: t % 1000,
+    uK: k, uE: E_RED * (E_ORANGE / E_RED) ** k, uDip: quiet ? 0 : look.dip, uCrackle: strong, uSag: 1 + (sag(t) - 1) * strong, uSpill: 1 + 1.4 * strong,
+    uPool: look.pool, uCaustic: look.caustic, uWake: look.wake, uGlassLight: look.glass, uVignette: look.vignette, uLamp: look.lamp, uEmbers: look.embers, uEdge: look.edge,
+    uGround: GROUNDS[(before ?? now).ground], uNext: GROUNDS[now.ground], uMix: before ? mix : 0,
+    uRich: road.rich ?? 0, uTurn: [23, 41, 31, 97].map((s, i) => (quiet ? i : ((t / s) % 1) * TAU)), uDrift: [a * 0.0011, a * 0.0007],
+  });
+}
+
+function next() {                                                                           // click, tap or key: on to the next ground
+  if (calm.matches) return;
+  const t = clock() + jump, { now, near } = at(t); if (t - now.start >= SPREAD) jump += Math.max(now.end - t - (near > 0.02 ? BACK : 0), 0);
+}
+let last = 0, sum = 0, frames = 0, slower = 0, settled = false;
+function watch(ms) {                                                                        // a weak graphics chip gets fewer pixels, not fewer frames. But if fewer pixels do not help (a phone that saves battery stays at 30), they come back
+  const took = ms - last; last = ms; if (settled || took > 200) return;
+  sum += took; if (++frames < 60) return;
+  const mean = sum / frames; sum = frames = 0;
+  if (slower && mean > slower * 0.9) { sharpness /= 0.8; settled = true; resize(); }
+  else if (mean > 24 && sharpness > 0.5) { slower = mean; sharpness *= 0.8; resize(); }
+  else slower = 0;
+}
+
+async function start() {
+  gpu = connect(canvas); if (!gpu) return;                                                  // no WebGL 2: the picture in the page's background stays
+  const size = Math.min(innerWidth, innerHeight) < 600 ? 640 : 1280;                          // phones get the small pictures: a third of the data
+  still = { ...(await loadLamp(gpu, size)), ...bakeRoad(gpu), uGrey: 0.85, uX, uY, uZ, uEye };
+  picture = gpu.program(lampGLSL); resize(); addEventListener('resize', resize);
+  window.lab = { frame, ready: true, programme: at, renderer: { domElement: canvas } };
+  if (shot) return void root.classList.add('on', 'shot');
+  const t0 = performance.now(); clock = () => (performance.now() - t0) / 1000;
+  const loop = (ms) => { frame(Math.max(ms - t0, 0) / 1000); watch(ms); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+  root.classList.add('on');
+  canvas.addEventListener('click', next); addEventListener('keydown', (e) => { if (['ArrowRight', ' ', 'Enter'].includes(e.key) && !e.repeat) next(); });
+  canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1000));
+}
+start().catch((error) => { console.error(error); root.classList.remove('on'); });
