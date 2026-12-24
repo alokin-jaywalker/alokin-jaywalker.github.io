@@ -14,7 +14,7 @@ const uZ = [Math.sin(A) * Math.cos(E), Math.sin(E), Math.cos(A) * Math.cos(E)], 
 const uY = [uZ[1] * uX[2] - uZ[2] * uX[1], uZ[2] * uX[0] - uZ[0] * uX[2], uZ[0] * uX[1] - uZ[1] * uX[0]], uEye = [uZ[0] * away, uZ[1] * away, uZ[2] * away + 0.035];
 
 const at = programme(+(query.get('seed') ?? Math.floor(Math.random() * 1e6)));
-let gpu, picture, still = {}, sharpness = 1, jump = 0, clock = () => 0, ink;
+let gpu, picture, still = {}, sharpness = 1, clock = 0, jump = 0, leaving, ink;
 
 const ratio = () => (parseFloat(query.get('dpr')) || Math.min(devicePixelRatio, innerWidth < 600 ? 2 : 1.5)) * sharpness;
 function resize() { canvas.width = Math.round(innerWidth * ratio()); canvas.height = Math.round(innerHeight * ratio()); }
@@ -22,7 +22,7 @@ function resize() { canvas.width = Math.round(innerWidth * ratio()); canvas.heig
 function view(near) {                                                                       // near: 0 far, 1 close by
   const wide = innerWidth / innerHeight, tall = wide < 0.8, far = tall ? 0.78 : 0.62, k = far * (0.96 / far) ** near;      // on a phone the camera stands closer: the dots must stay visible
   const side = Math.min(innerHeight * 0.98, innerWidth * 1.1) * k * (tall ? 0.94 : 1);
-  return { side, off: [tall ? -0.02 / k : Math.min(0.1 * (wide - 1), 0.09) / k, (tall ? 0.07 : 0.012) / k] };
+  return { side, off: tall ? [0.061, 0.03] : [Math.min(0.1 * (wide - 1), 0.09) / k, 0.012 / k] };      // on a phone: exactly in the middle
 }
 const words = document.createRange(); words.selectNodeContents(nameTag);
 function reached(mix, { side, off }) {                                                       // has the next ground arrived under the name? The same sum as in the shader
@@ -32,7 +32,7 @@ function reached(mix, { side, off }) {                                          
 }
 
 function frame(t) {
-  const quiet = calm.matches, k = quiet ? 1 : wave(t, 16), { now, before, mix, look, near } = at(quiet ? 0 : t + jump), eye = view(near), a = quiet ? 0 : t % 7200;
+  const quiet = calm.matches, k = quiet ? 1 : wave(t, 16), { now, before, mix, look, near } = at(quiet ? 0 : t + jump), eye = view(leaving?.scene === now ? near * leaving.near : near), a = quiet ? 0 : t % 7200;
   const road = now.ground === 'road' ? now : before ?? now, strong = quiet ? 0 : look.strong;
   const nextInk = (before && !reached(mix, eye) ? before : now).ink; if (nextInk !== ink) root.style.setProperty('--ink', (ink = nextInk));
   gpu.show(picture, {
@@ -46,11 +46,13 @@ function frame(t) {
 
 function next() {                                                                           // click, tap or key: on to the next ground
   if (calm.matches) return;
-  const t = clock() + jump, { now, near } = at(t); if (t - now.start >= SPREAD) jump += Math.max(now.end - t - (near > 0.02 ? BACK : 0), 0);
+  const t = clock + jump, { now, near } = at(t); if (t - now.start < SPREAD) return;
+  if (leaving?.scene === now || near < 0.01) { if (near * (leaving?.scene === now ? leaving.near : 1) < 0.01) jump += now.end - t; }      // far away already: straight on
+  else if (now.end - t > BACK) { leaving = { scene: now, near }; jump += now.end - t - BACK; }                        // close by: first walk back, from wherever the camera is
 }
-let last = 0, sum = 0, frames = 0, slower = 0, settled = false;
-function watch(ms) {                                                                        // a weak graphics chip gets fewer pixels, not fewer frames. But if fewer pixels do not help (a phone that saves battery stays at 30), they come back
-  const took = ms - last; last = ms; if (settled || took > 200) return;
+let sum = 0, frames = 0, slower = 0, settled = false;
+function watch(took) {                                                                        // a weak graphics chip gets fewer pixels, not fewer frames. But if fewer pixels do not help (a phone that saves battery stays at 30), they come back
+  if (settled || took > 200) return;
   sum += took; if (++frames < 60) return;
   const mean = sum / frames; sum = frames = 0;
   if (slower && mean > slower * 0.9) { sharpness /= 0.8; settled = true; resize(); }
@@ -65,8 +67,12 @@ async function start() {
   picture = gpu.program(lampGLSL); resize(); addEventListener('resize', resize);
   window.lab = { frame, ready: true, programme: at, renderer: { domElement: canvas } };
   if (shot) return void root.classList.add('on', 'shot');
-  const t0 = performance.now(); clock = () => (performance.now() - t0) / 1000;
-  const loop = (ms) => { frame(Math.max(ms - t0, 0) / 1000); watch(ms); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+  let last = performance.now();
+  const loop = (ms) => {
+    const took = Math.max(ms - last, 0); last = ms; clock += Math.min(took, 100) / 1000;      // the clock stops while nobody looks: back from another app, it goes on where it was
+    watch(took); frame(clock); requestAnimationFrame(loop);                                 // first the size, then the picture: a new size empties the canvas
+  };
+  requestAnimationFrame(loop);
   root.classList.add('on');
   canvas.addEventListener('click', next); addEventListener('keydown', (e) => { if (['ArrowRight', ' ', 'Enter'].includes(e.key) && !e.repeat) next(); });
   canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1000));

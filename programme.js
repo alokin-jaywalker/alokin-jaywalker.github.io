@@ -1,4 +1,4 @@
-// What is shown when: one ground after another, in random order. Every scene starts far away; more than half of them come closer, slowly.
+// What is shown when: one ground after another, in random order. Every scene starts far away; most of them come closer, slowly: the first one always, and never two in a row that do not.
 export const GROUNDS = { road: 0, black: 1, orange: 2, white: 3 };
 const SCENES = [{ ground: 'road', rich: 1 }, { ground: 'black' }, { ground: 'road', rich: 0 }, { ground: 'orange' }, { ground: 'white' }];
 const INK = { road: ['#ff6b24', '#f4efe6'], black: ['#ff6b24', '#f4efe6'], orange: ['#140903', '#f4efe6'], white: ['#140903', '#e2440a'] };      // the colours the name can be read in
@@ -19,7 +19,7 @@ export function programme(seed) {
     const last = list[list.length - 1]; if (!bag.length) bag = [...SCENES];
     let from = bag.filter((s) => s.ground !== last?.ground); if (!from.length) from = SCENES.filter((s) => s.ground !== last.ground);
     const scene = pick(from); bag = bag.filter((s) => s !== scene);
-    const zoom = rand() < 0.6, wait = 4 + 3 * rand(), way = 9 + 4 * rand(), rest = 4 + 4 * rand(), flicker = other(FLICKERS, last?.flicker), mood = other(MOODS, last?.mood);      // flicker and mood: always another one than before
+    const chance = rand(), zoom = !last?.zoom || chance < 0.6, wait = 4 + 3 * rand(), way = 9 + 4 * rand(), rest = 4 + 4 * rand(), flicker = other(FLICKERS, last?.flicker), mood = other(MOODS, last?.mood);      // flicker and mood: always another one than before
     const start = last ? last.end : 0;
     list.push({ ...scene, flicker, mood, zoom, wait, way, start, end: start + (zoom ? wait + way + rest + BACK : 13 + 7 * rand()), ink: pick(INK[scene.ground]), look: { ...FLICKERS[flicker], ...MOODS[mood], edge: pick([0.05, 0]) } });
   }
