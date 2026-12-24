@@ -22,7 +22,7 @@ function resize() { canvas.width = Math.round(innerWidth * ratio()); canvas.heig
 function view(near) {                                                                       // near: 0 far, 1 close by
   const wide = innerWidth / innerHeight, tall = wide < 0.8, far = tall ? 0.78 : 0.62, k = far * (0.96 / far) ** near;      // on a phone the camera stands closer: the dots must stay visible
   const side = Math.min(innerHeight * 0.98, innerWidth * 1.1) * k * (tall ? 0.94 : 1);
-  return { side, near, off: tall ? [0.061, 0.03] : [Math.min(0.1 * (wide - 1), 0.09) / k, 0.012 / k] };      // on a phone: exactly in the middle
+  return { side, near, off: [0.061, 0.03] };      // exactly in the middle
 }
 const smooth = (x) => { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); };
 const words = document.createRange(); words.selectNodeContents(nameTag);

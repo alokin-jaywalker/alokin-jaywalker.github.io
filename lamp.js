@@ -25,6 +25,7 @@ export const lampGLSL = /* glsl */ `
   uniform float uGround, uNext, uMix;                                                      // the ground, the one that comes after it, and how far that has spread
   uniform float uRed, uAll, uFan, uWide; const float uDome = 1.; uniform vec2 uLook;                               // uRed: the light is signal red. uAll: not only the figure, the whole lamp burns. uDome: how hollow the lamp looks. uFan, uLook: where its light opens
   const vec3 K = vec3(3., .20, .007), DEEP = vec3(3., .07, .0095), FULL = vec3(3.4, .0030, .0004), SHARP = vec3(3.4, .0030, .0008); // FULL: the whole lamp, its brightest lenses turn golden. SHARP: only the figure, nothing but red.                      // signal red: stays red five times longer before it turns golden
+  vec4 sheet(sampler2D s, vec2 uv) { return textureLod(s, uv, log2(float(textureSize(s, 0).x) / uSide)); }      // a picture of the lamp. The sharpness is worked out here: at the edge of the lamp's square a graphics chip cannot guess it, and draws a line
   float foot(vec2 p) { return length(p) - .15; }                                           // distance from the lamp's foot, metres
   const mat3 TO_P3 = mat3(.8225, .0332, .0171, .1774, .9669, .0724, 0., 0., .9108);      // the usual colours, in the wider space
   vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
@@ -101,12 +102,12 @@ export const lampGLSL = /* glsl */ `
     vec3 S = vec3(0.), L = vec3(0.), rings = vec3(0.), M = vec3(1.); float pane = 0.;
     float inside = smoothstep(.485, .455, max(abs(p.x), abs(p.y)));
     if (inside > 0.) {
-      S = lin(texture(uStudio, uv).rgb); vec4 f = texture(uFace, uv), b = texture(uBend, uv);
+      S = lin(sheet(uStudio, uv).rgb); vec4 f = sheet(uFace, uv), b = sheet(uBend, uv);
       vec2 dots = f.b > .004 ? bowl(f.xy / f.b * 2.) * f.b : vec2(0.);
       rings = 1. - exp(-1.12 * uLamp * inside * K * outside * uEdge * f.a);
       L = 1. - exp(-1.12 * uLamp * inside * (between(K * e, mix(SHARP * 1.3, FULL * 1.05, step(.001, uAll)) * uSag * dip, uRed) * dots.x + K * outside * uEdge * f.a + FULL * uAll * .22 * f.a));
       S = S * mix(1., .55, f.b) + vec3(.0070, .0010, .0018) * dots.y;                        // the dark dots are dark glass
-      vec3 t = texture(uTint, uv).rgb; t *= t; pane = inside * smoothstep(.02, .16, 1. - dot(t, vec3(.3333)));      // where there is glass
+      vec3 t = sheet(uTint, uv).rgb; t *= t; pane = inside * smoothstep(.02, .16, 1. - dot(t, vec3(.3333)));      // where there is glass
       M = mix(M, pow(t, vec3(.45)), inside);                                                // many thin sheets swallow light: lift it a little
       hit += clamp(b.xy / max(b.z, .04), -.5, .5) * inside * smoothstep(.0, .08, b.z);
       S *= inside * uGlassLight * mix(1., .45, smoothstep(-.05, .22, p.x));                  // the studio's stripes on the right, calmer
