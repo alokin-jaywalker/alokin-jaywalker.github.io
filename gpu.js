@@ -57,5 +57,6 @@ export function connect(canvas) {
     return Object.assign(dress(texture, options), { size });
   }
   function show(prog, uniforms) { gl.viewport(0, 0, canvas.width, canvas.height); use(prog, uniforms); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-  return { program, picture, draw, show, forget: (t) => gl.deleteTexture(t) };
+  const finish = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));      // waits until everything asked for is really drawn
+  return { finish, program, picture, draw, show, forget: (t) => gl.deleteTexture(t) };
 }

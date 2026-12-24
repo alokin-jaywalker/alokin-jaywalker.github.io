@@ -61,20 +61,22 @@ function watch(took) {                                                          
 }
 
 async function start() {
-  gpu = connect(canvas); if (!gpu) return;                                                  // no WebGL 2: the picture in the page's background stays
+  gpu = connect(canvas); if (!gpu) return void root.classList.add('still');                 // no WebGL 2: a still picture instead
   const size = Math.min(innerWidth, innerHeight) < 600 ? 640 : 1280;                          // phones get the small pictures: a third of the data
   still = { ...(await loadLamp(gpu, size)), ...bakeRoad(gpu), uGrey: 0.85, uX, uY, uZ, uEye };
   picture = gpu.program(lampGLSL); resize(); addEventListener('resize', resize);
   window.lab = { frame, ready: true, programme: at, renderer: { domElement: canvas } };
   if (shot) return void root.classList.add('on', 'shot');
+  frame(0); gpu.finish();                                                                   // the first picture takes longest: fade in only once it is there
+  await new Promise(requestAnimationFrame);
   let last = performance.now();
   const loop = (ms) => {
     const took = Math.max(ms - last, 0); last = ms; clock += Math.min(took, 100) / 1000;      // the clock stops while nobody looks: back from another app, it goes on where it was
     watch(took); frame(clock); requestAnimationFrame(loop);                                 // first the size, then the picture: a new size empties the canvas
   };
   requestAnimationFrame(loop);
-  root.classList.add('on');
+  root.classList.add('on'); setTimeout(() => root.style.setProperty('--change', '.35s'), 1500);
   canvas.addEventListener('click', next); addEventListener('keydown', (e) => { if (['ArrowRight', ' ', 'Enter'].includes(e.key) && !e.repeat) next(); });
   canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1000));
 }
-start().catch((error) => { console.error(error); root.classList.remove('on'); });
+start().catch((error) => { console.error(error); root.classList.remove('on'); root.classList.add('still'); });
