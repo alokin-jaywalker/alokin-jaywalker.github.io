@@ -1,5 +1,5 @@
 @font-face { font-family: Doto; src: url(font/doto.woff2) format('woff2'); font-weight: 900; font-display: block; }
-html { height: 100%; overscroll-behavior: none; touch-action: manipulation; background: #0b0a09; --ink: #ff6b24; }
+html { height: 100%; overscroll-behavior: none; touch-action: manipulation; background: #0b0a09; --ink: #ff7c14; }
 body { margin: 0; height: 100%; overflow: hidden; }
 .still body { background: url(img/still.jpg) 50% 50% / cover no-repeat; }                 /* only where the live picture cannot run */
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.4s; }

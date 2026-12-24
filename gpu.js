@@ -7,6 +7,8 @@ export function connect(canvas) {
   if (!gl) return null;
   const halfFloats = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'), aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   if (!halfFloats) return null;
+  // newer screens can show a deeper red than the web's usual colours
+  const wide = 'drawingBufferColorSpace' in gl && matchMedia('(color-gamut: p3)').matches; if (wide) gl.drawingBufferColorSpace = 'display-p3';
   gl.bindVertexArray(gl.createVertexArray());
 
   function program(fragment) {
@@ -58,5 +60,5 @@ export function connect(canvas) {
   }
   function show(prog, uniforms) { gl.viewport(0, 0, canvas.width, canvas.height); use(prog, uniforms); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   const finish = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));      // waits until everything asked for is really drawn
-  return { finish, program, picture, draw, show, forget: (t) => gl.deleteTexture(t) };
+  return { wide, finish, program, picture, draw, show, forget: (t) => gl.deleteTexture(t) };
 }
